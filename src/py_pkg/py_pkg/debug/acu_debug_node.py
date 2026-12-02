@@ -5,8 +5,8 @@ pitch mass / roll ring at a position. There is no override gate: receiving a
 command means "hold this position." Contention with acu_node is avoided by the
 mission being stopped first -- the UI publishes ``/command``=false when the
 operator engages a manual command, which gates acu_node off -- so this node is
-free to own the ACU. ``DEBUG_RESET`` releases both axes: command neutral (0/0)
-once, then go silent so acu_node can reclaim the wire on the next mission.
+free to own the ACU. ``DEBUG_RESET`` releases both axes: command neutral (pitch
+mid-stroke, roll 0) once, then go silent so acu_node can reclaim the wire on the next mission.
 
 While a setpoint is held it's the only thing on the wire, so we re-publish it
 at 10 Hz (same egress-throttle reasoning as bcu_debug -- a lone publish can
@@ -22,6 +22,7 @@ from rclpy.node import Node
 from std_msgs.msg import Empty, Int16
 
 from py_pkg.debug import FLUSH_TICKS, PUBLISH_PERIOD_S
+from py_pkg.robot_specs import ACU_PITCH_NEUTRAL_MM
 from py_pkg.uuv_ros_core import (
     UUVTopics,
     create_publisher_for_topic,
@@ -60,14 +61,17 @@ class AcuDebugNode(Node):
 
     def _on_reset(self, _msg: Empty) -> None:
         # Release both axes: drop the held setpoints, command neutral once, and
-        # arm the trailing flush so the 0/0 reliably lands on the throttled
+        # arm the trailing flush so the neutral reliably lands on the throttled
         # egress before we fall silent.
         self._pitch_mm = None
         self._roll_cdeg = None
-        self._publish_pitch(0)
+        self._publish_pitch(ACU_PITCH_NEUTRAL_MM)
         self._publish_roll(0)
         self._flush_ticks = FLUSH_TICKS
-        self.get_logger().info("debug reset -- ACU released to neutral (0/0)")
+        self.get_logger().info(
+            f"debug reset -- ACU released to neutral "
+            f"(pitch {ACU_PITCH_NEUTRAL_MM} mm, roll 0)"
+        )
 
     def _on_pitch_cmd(self, msg: Int16) -> None:
         self._pitch_mm = int(msg.data)
@@ -87,10 +91,10 @@ class AcuDebugNode(Node):
         if roll_held:
             self._publish_roll(self._roll_cdeg)
         if not pitch_held and not roll_held and self._flush_ticks > 0:
-            # A reset just neutralized both axes: carry the 0/0 out for a few
-            # ticks so it lands on the throttled egress, then go silent.
+            # A reset just neutralized both axes: carry the neutral out for a
+            # few ticks so it lands on the throttled egress, then go silent.
             self._flush_ticks -= 1
-            self._publish_pitch(0)
+            self._publish_pitch(ACU_PITCH_NEUTRAL_MM)
             self._publish_roll(0)
 
     # --- helpers --------------------------------------------------------

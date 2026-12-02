@@ -23,6 +23,7 @@ import pytest
 
 from py_pkg.robot_specs import (
     ACU_PITCH_MM_PER_M,
+    ACU_PITCH_NEUTRAL_MM,
     ACU_ROLL_CDEG_PER_DEG,
     ACU_ROLL_MAX_ANGLE_DEG,
 )
@@ -287,7 +288,7 @@ class TestRollQuiescence:
 
 class TestStopResetsAndSilences:
     """/command=false drops the held target, re-primes the roll axis, emits ONE
-    neutral (0 pitch + 0 roll), then gates the whole loop off -- exactly as at
+    neutral (mid-stroke pitch + 0 roll), then gates the whole loop off -- exactly as at
     boot before any mission. Silence (pitch AND roll) frees the ACU wire for
     acu_debug with no contention."""
 
@@ -298,12 +299,12 @@ class TestStopResetsAndSilences:
         h.publish_current_attitude(gauge_pa=20000.0)
         h.spin_until(lambda: len(h.received_pitch_mm) >= 2, timeout=1.5)
 
-        # Stop -> target cleared, one neutral (0/0) emitted, loop gated off.
+        # Stop -> target cleared, one neutral (mid-stroke/0) emitted, loop gated off.
         h.publish_command(False)
         h.spin_until(lambda: h.node.target_pressure_pa is None, timeout=1.0)
         assert h.node.target_pressure_pa is None
         h.spin_for(0.2)  # let the one-shot neutral land
-        assert h.received_pitch_mm and h.received_pitch_mm[-1] == 0
+        assert h.received_pitch_mm and h.received_pitch_mm[-1] == ACU_PITCH_NEUTRAL_MM
         assert h.received_roll_cdeg and h.received_roll_cdeg[-1] == 0
 
         # The loop is fully silent now (pitch AND roll), even with pressure
@@ -335,14 +336,16 @@ class TestMissionCompleteStops:
         h.publish_target(roll_deg=20.0, target_pressure_pa=80000.0)
         h.publish_current_attitude(gauge_pa=20000.0)
         h.spin_until(lambda: len(h.received_pitch_mm) >= 2, timeout=1.5)
-        assert h.received_pitch_mm[-1] != 0, "precondition: pitch actively driven"
+        assert (
+            h.received_pitch_mm[-1] != ACU_PITCH_NEUTRAL_MM
+        ), "precondition: pitch actively driven"
 
         # Completion only -- no /command anywhere in this test.
         h.publish_mission_complete()
         h.spin_until(lambda: h.node.target_pressure_pa is None, timeout=1.0)
         assert h.node.target_pressure_pa is None
         h.spin_for(0.2)  # let the one-shot neutral land
-        assert h.received_pitch_mm and h.received_pitch_mm[-1] == 0
+        assert h.received_pitch_mm and h.received_pitch_mm[-1] == ACU_PITCH_NEUTRAL_MM
         assert h.received_roll_cdeg and h.received_roll_cdeg[-1] == 0
 
         # Loop gated off: attitude keeps flowing, nothing new goes out.
@@ -369,7 +372,9 @@ class TestMissionCompleteStops:
         h.publish_mission_complete(False)
         h.spin_for(0.3)
         assert h.node.target_pressure_pa == pytest.approx(80000.0)
-        assert h.received_pitch_mm[-1] != 0, "pitch must still be driven"
+        assert (
+            h.received_pitch_mm[-1] != ACU_PITCH_NEUTRAL_MM
+        ), "pitch must still be driven"
 
 
 class TestStopIsEdgeTriggered:
@@ -441,7 +446,7 @@ class TestStopIsEdgeTriggered:
         h.publish_command(False)
         h.spin_until(lambda: h.node.target_pressure_pa is None, timeout=1.0)
         h.spin_for(0.2)
-        assert h.received_pitch_mm and h.received_pitch_mm[-1] == 0
+        assert h.received_pitch_mm and h.received_pitch_mm[-1] == ACU_PITCH_NEUTRAL_MM
         assert h.received_roll_cdeg and h.received_roll_cdeg[-1] == 0
 
 
@@ -459,7 +464,9 @@ class TestTeardownParksTheWire:
         h.publish_target(roll_deg=20.0, target_pressure_pa=80000.0)
         h.publish_current_attitude(gauge_pa=20000.0)
         h.spin_until(lambda: len(h.received_pitch_mm) >= 2, timeout=1.5)
-        assert h.received_pitch_mm[-1] != 0, "precondition: pitch off neutral"
+        assert (
+            h.received_pitch_mm[-1] != ACU_PITCH_NEUTRAL_MM
+        ), "precondition: pitch off neutral"
         h.received_pitch_mm.clear()
         h.received_roll_cdeg.clear()
 
@@ -469,7 +476,7 @@ class TestTeardownParksTheWire:
         h.spin_for(0.5)
 
         assert h.received_pitch_mm[-1:] == [
-            0
+            ACU_PITCH_NEUTRAL_MM
         ], f"teardown must park pitch at neutral, got {h.received_pitch_mm}"
         assert h.received_roll_cdeg[-1:] == [
             0

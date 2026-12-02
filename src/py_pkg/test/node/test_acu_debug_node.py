@@ -6,6 +6,8 @@ upstream (the UI stops the mission first, so acu_node goes silent). When no axis
 is commanded the node is silent. /debug/reset releases both axes to neutral.
 """
 
+from py_pkg.robot_specs import ACU_PITCH_NEUTRAL_MM
+
 
 def test_command_drives_wire_immediately(acu_debug_node_harness):
     # No override gate: a pitch command reaches /acu/pitch right away.
@@ -47,7 +49,8 @@ def test_idle_is_silent(acu_debug_node_harness):
 
 
 def test_reset_neutralizes_and_silences(acu_debug_node_harness):
-    # /debug/reset releases both axes: command neutral (0/0) once, carry it out
+    # /debug/reset releases both axes: command neutral (pitch mid-stroke, roll 0)
+    # once, carry it out
     # with a short flush, then go silent so acu_node owns the axes again.
     h = acu_debug_node_harness
     h.publish_pitch(-40)
@@ -55,8 +58,8 @@ def test_reset_neutralizes_and_silences(acu_debug_node_harness):
 
     h.publish_reset()
     h.spin_for(0.8)  # neutral + flush, then silence
-    assert h.received_pitch_mm and h.received_pitch_mm[-1] == 0
-    assert all(v == 0 for v in h.received_pitch_mm[-3:]), (
+    assert h.received_pitch_mm and h.received_pitch_mm[-1] == ACU_PITCH_NEUTRAL_MM
+    assert all(v == ACU_PITCH_NEUTRAL_MM for v in h.received_pitch_mm[-3:]), (
         f"reset must emit only neutral pitch, got {h.received_pitch_mm}"
     )
 

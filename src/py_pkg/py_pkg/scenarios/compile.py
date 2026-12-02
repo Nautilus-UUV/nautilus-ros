@@ -258,13 +258,6 @@ def params_for_acu_bridge(scen: RigScenario) -> dict[str, Any]:
     }
 
 
-def params_for_acu_bridge(scen: RigScenario) -> dict[str, Any]:
-    return {
-        "model_name": scen.sim.model_name,
-        "world_name": scen.sim.world_name,
-    }
-
-
 def params_for_imu_bridge(scen: RigScenario, parent_seed: int = 0) -> dict[str, Any]:
     n = _effective_noise(scen)
     return {

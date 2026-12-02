@@ -51,15 +51,20 @@ BCU_MOTOR_VALVE_MASK = 0b01  # bit0 -- pump flow path ("valve 2" in the UI)
 BCU_FREE_VALVE_MASK = 0b10  # bit1 -- passive free/bypass vent ("valve 1")
 
 # ---------------------------------------------------------------------------
-# ACU mechanics (DEPRECATED: ingore for now)
+# ACU mechanics
 # ---------------------------------------------------------------------------
-# Values mirror the Gazebo glider_nautilus model
-# (src/dave/models/dave_robot_models/description/glider_nautilus/model.sdf,
-# ACU section). Duplicated here so the control stack can import them
-# without parsing the SDF; if you change one, change the other.
+# The masses, velocities and efforts below are NOT read by any code and
+# predate the current Gazebo model; the glider_nautilus SDF
+# (nautilus-dave .../description/glider_nautilus/model.sdf) holds the
+# current mass values. All of them are due for the planned values overhaul.
 
-# Pitch — acu_tilt_joint, prismatic, axis = +x in body frame.
-# SDF limit: lower=0, upper=-0.1195 (m) → travel = 0.1195 m.
+# Pitch — mass shifter, prismatic along body +x (forward).
+# Wire convention (ACU_PITCH topic, control stack): travel in
+# [-ACU_PITCH_MAX_TRAVEL_M, 0] m, MORE NEGATIVE = MASS FURTHER FORWARD
+# (nose-down). In simulation the SDF's ACU_pitch_joint is centred
+# (+-travel/2, + = forward); nautilus_hal's acu_sim_bridge maps between the
+# two. NOTE: can_com_node (hardware) still clamps pitch to >= 0 -- the
+# firmware encoding of negative travel is an open question.
 ACU_PITCH_MASS_KG = 1.83
 ACU_PITCH_MAX_TRAVEL_M = 0.1195
 ACU_PITCH_MAX_VELOCITY_M_S = 0.011
@@ -70,8 +75,12 @@ ACU_PITCH_MAX_EFFORT_N = 10.0
 # (control/acu_node.py) and the HAL bridge read this constant.
 ACU_PITCH_MM_PER_M = 1000
 
-# Roll — acu_roll_joint, revolute, axis = +x in body frame.
-# SDF limit: lower=-0.5236, upper=0.5236 (rad) = ±30°.
+# Pitch neutral: the middle of the stroke (-59.75 mm, rounded to the Int16
+# wire). acu_node sends it at boot, on mission stop/complete and at
+# teardown; acu_debug_node on /debug/reset.
+ACU_PITCH_NEUTRAL_MM = round(-ACU_PITCH_MAX_TRAVEL_M / 2 * ACU_PITCH_MM_PER_M)
+
+# Roll — roll mass, revolute about body +x, +-30 deg; neutral is 0.
 ACU_ROLL_MASS_KG = 4.069
 ACU_ROLL_MAX_ANGLE_RAD = 0.5236
 ACU_ROLL_MAX_ANGLE_DEG = 30.0

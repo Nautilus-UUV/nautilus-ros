@@ -45,3 +45,18 @@ def test_acu_roll_output_limits_mirror_robot_specs(nominal_scenario_path):
         -robot_specs.ACU_ROLL_MAX_ANGLE_DEG,
         robot_specs.ACU_ROLL_MAX_ANGLE_DEG,
     )
+
+
+def test_acu_pitch_neutral_is_mid_stroke(nominal_scenario_path):
+    # Neutral parks the pitch mass in the middle of its travel (Int16 mm on
+    # the wire, so within half a millimetre of the exact centre), strictly
+    # between the bang-bang extremes acu_node throws it to.
+    travel_mm = robot_specs.ACU_PITCH_MAX_TRAVEL_M * robot_specs.ACU_PITCH_MM_PER_M
+    neutral = robot_specs.ACU_PITCH_NEUTRAL_MM
+    assert isinstance(neutral, int)
+    assert abs(neutral - (-travel_mm / 2)) <= 0.5
+    lo, hi = sorted(
+        round(v * robot_specs.ACU_PITCH_MM_PER_M)
+        for v in load_scenario(nominal_scenario_path).control.controllers.acu_pitch.output_limits
+    )
+    assert lo < neutral < hi

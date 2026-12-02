@@ -11,7 +11,11 @@ from std_msgs.msg import Int16
 from py_pkg.math_utils import quaternion_to_roll_pitch
 from py_pkg.control.acu_axis_controller import AxisController
 from py_pkg.control.run_end import subscribe_run_end
-from py_pkg.robot_specs import ACU_PITCH_MM_PER_M, ACU_ROLL_CDEG_PER_DEG
+from py_pkg.robot_specs import (
+    ACU_PITCH_MM_PER_M,
+    ACU_PITCH_NEUTRAL_MM,
+    ACU_ROLL_CDEG_PER_DEG,
+)
 from py_pkg.scenarios.compile import acu_pitch_spec_from_node, acu_roll_spec_from_node
 from py_pkg.uuv_ros_core import (
     UUVTopics,
@@ -104,8 +108,9 @@ class ACUControlNode(Node):
         self.current_pressure_pa = float(msg.position.z)
 
     def _publish_acu_neutral(self) -> None:
+        # Neutral attitude: pitch mass at mid-stroke, roll centred.
         pitch = Int16()
-        pitch.data = 0
+        pitch.data = ACU_PITCH_NEUTRAL_MM
         self.pitch_pub.publish(pitch)
         roll = Int16()
         roll.data = 0
