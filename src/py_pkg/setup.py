@@ -34,6 +34,7 @@ setup(
             "pathfinding_node = py_pkg.path.pathfinding:main",
             "imu_prefilter = py_pkg.imu_prefilter.imu_prefilter:main",
             "attitude_node = py_pkg.attitude.attitude_node:main",
+            "salinity_node = py_pkg.salinity.salinity_node:main",
             "mqtt_bridge_node = py_pkg.mqtt.mqtt_bridge_node:main",
             "bcu_node = py_pkg.control.bcu_node:main",
             "acu_node = py_pkg.control.acu_node:main",
