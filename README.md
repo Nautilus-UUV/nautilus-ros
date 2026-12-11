@@ -15,7 +15,7 @@ To complete the setup you need to follow README instructions of our 3 repositori
 
 ### Steps
 
-1. Install ROS 2 Jazzy or Humble following the [official guide](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html).
+1. Install ROS 2 Jazzy (Ubuntu 24.04) following the [official guide](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html).
 2. Clone repository:
 ```bash
 mkdir -p ~/nautilus_ws/src

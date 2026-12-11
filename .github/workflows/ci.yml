@@ -9,11 +9,12 @@ jobs:
   pub-echo:
     runs-on: ubuntu-latest
     container:
-      image: ros:humble
+      image: ros:jazzy
     env:
-      ROS_DISTRO: humble
+      ROS_DISTRO: jazzy
       ROS_DOMAIN_ID: 88
-      ROS_LOCALHOST_ONLY: 1
+      # Jazzy replaces the deprecated ROS_LOCALHOST_ONLY with this.
+      ROS_AUTOMATIC_DISCOVERY_RANGE: LOCALHOST
       
 
     steps:

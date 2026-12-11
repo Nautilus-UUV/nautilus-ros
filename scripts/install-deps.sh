@@ -2,7 +2,7 @@
 set -eo pipefail
 
 # ROS2 system dependencies
-ROS_DISTRO=${ROS_DISTRO:-humble}
+ROS_DISTRO=${ROS_DISTRO:-jazzy}
 
 # Logic: Check if running as root. If not, use sudo.
 if [ "$EUID" -ne 0 ]; then
@@ -22,8 +22,9 @@ $SUDO apt-get install -y --no-install-recommends \
   ros-$ROS_DISTRO-ros2cli
 
 # `py_pkg/scenarios/spec/_shared.py` uses pydantic v2-only API (`ConfigDict`,
-# `model_dump`). On Ubuntu Jammy (which `ros:humble` runs on) apt's
-# `python3-pydantic` ships v1, so we install v2 via pip 
+# `model_dump`). On Ubuntu Noble (which `ros:jazzy` runs on) apt's
+# `python3-pydantic` still ships v1, so we install v2 via pip. Noble's pip
+# is PEP 668 "externally managed", hence PIP_BREAK_SYSTEM_PACKAGES.
 $SUDO env PIP_BREAK_SYSTEM_PACKAGES=1 python3 -m pip install "pydantic>=2"
 
 # rosdep is pre-initialized in the ros: base images; guard for local runs.

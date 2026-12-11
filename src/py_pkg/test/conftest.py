@@ -17,6 +17,8 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 _SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
@@ -44,3 +46,21 @@ if not _opted_in_for("sim", "sim"):
     collect_ignore.append("sim")
 if not _opted_in_for("hil", "hil"):
     collect_ignore.append("hil")
+
+
+# Jazzy's launch_testing pytest plugin registers a ``tryfirst``
+# ``pytest_ignore_collect`` that returns ``False`` (not ``None``) for every
+# path. The hook is firstresult, so that ``False`` short-circuits pytest's
+# own handler and ``collect_ignore`` above is silently never consulted:
+# ``pytest test/`` would then import test/sim/ (and crash without the
+# nautilus-dave sim packages). Conftest hooks register after entry-point
+# plugins, so this ``tryfirst`` impl runs ahead of launch_testing's and
+# re-applies the tier gate. Returning ``None`` defers everything else.
+_IGNORED_DIRS = {Path(_HERE, name).resolve() for name in collect_ignore}
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_ignore_collect(collection_path, config):
+    if Path(collection_path).resolve() in _IGNORED_DIRS:
+        return True
+    return None
