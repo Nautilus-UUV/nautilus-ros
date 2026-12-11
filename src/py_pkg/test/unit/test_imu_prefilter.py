@@ -1,4 +1,4 @@
-"""Tier 1 unit tests for the EMA math in py_pkg.imu_prefilter.
+"""Tier 1 unit tests for the EMA math in py_pkg.imu_prefilter.processing.
 
 The prefilter is a ROS node, but its smoothing logic is the pure
 module-level function `ema(alpha, x_new, x_prev)`, exercised here
@@ -15,7 +15,7 @@ Two goals:
 """
 
 import pytest
-from py_pkg.imu_prefilter.imu_prefilter import ema
+from py_pkg.imu_prefilter.processing import ema
 
 
 class TestFirstSample:
