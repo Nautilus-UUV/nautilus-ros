@@ -41,6 +41,7 @@ TOPIC_MESSAGE_MAP = {
     UUVTopics.INTERNAL_LEAK: UInt8MultiArray,
     UUVTopics.EXTERNAL_TEMPERATURE: Temperature,
     UUVTopics.EXTERNAL_PRESSURE: Int32,
+    UUVTopics.EXTERNAL_SALINITY: Float32Stamped,
     UUVTopics.BCU_PRESSURE: Int32,
     UUVTopics.BCU_VOLUME: Int32,
     UUVTopics.BCU_FLOW_RATE: Float32,

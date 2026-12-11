@@ -18,7 +18,8 @@ Composition (inputs -> outputs):
     /imu/left +         -> imu_prefilter_node -> /imu/filtered (base_link)
       /imu/right
     /external/pressure  -> salinity_node -> /depth (m, positive down)
-      + /init/dive                          + /water/density
+      + /external/salinity                  + /water/density
+      + /external/temperature + /init/dive
     /imu/filtered +     -> attitude_node -> /estimation/attitude
       /magnetometer + /depth
     NOTE (Stage 1 migration): stm_com and the sim bridge still publish a

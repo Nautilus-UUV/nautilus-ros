@@ -6,6 +6,7 @@ from py_pkg.salinity.depth_conversion import (
     DepthConverter,
     PressureOutlierGate,
     SurfaceCapture,
+    seawater_density,
 )
 
 
@@ -101,3 +102,26 @@ class TestDepthConverter:
         assert c.depth_m(97_000.0) < 0.0  # above the registered surface
         expected = (100.0**2 / 12 + 10.0**2) / 9810.0**2
         assert c.variance_m2() == pytest.approx(expected)
+
+
+class TestSeawaterDensity:
+    # Check values of the UNESCO 1981 equation of state (UNESCO technical
+    # paper 44, Fofonoff & Millard 1983): (S PSU, T degC, p bar) -> kg/m^3.
+    @pytest.mark.parametrize(
+        "S,T,p_bar,expected",
+        [
+            (0, 5, 0, 999.96675),
+            (0, 5, 1000, 1044.12802),
+            (0, 25, 0, 997.04796),
+            (0, 25, 1000, 1037.90204),
+            (35, 5, 0, 1027.67547),
+            (35, 5, 1000, 1069.48914),
+            (35, 25, 0, 1023.34306),
+            (35, 25, 1000, 1062.53817),
+        ],
+    )
+    def test_unesco_check_values(self, S, T, p_bar, expected):
+        assert seawater_density(S, T, p_bar * 1e5) == pytest.approx(expected, abs=1e-5)
+
+    def test_negative_sea_pressure_clipped(self):
+        assert seawater_density(35, 10, -500.0) == seawater_density(35, 10, 0.0)

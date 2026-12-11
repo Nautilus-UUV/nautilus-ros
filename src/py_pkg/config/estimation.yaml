@@ -51,8 +51,14 @@ imu_prefilter_node:
 
 salinity_node:
   ros__parameters:
-    # water density used in DEFAULT mode (fresh ~1000, sea ~1025) [kg/m^3]
+    # compute density from /external/salinity + /external/temperature + pressure (MEASURED); false = always DEFAULT
+    use_measured_density: true
+    # water density used in DEFAULT mode and as fallback (fresh ~1000, sea ~1025) [kg/m^3]
     default_density_kg_m3: 1000.0
+    # a salinity sample older than this is not used (falls back to DEFAULT) [s]
+    salinity_max_age_s: 5.0
+    # a temperature sample older than this is not used (falls back to DEFAULT) [s]
+    temperature_max_age_s: 5.0
     # local gravity used in depth = dp / (rho * g) [m/s^2]
     gravity_mps2: 9.806
     # resolution of the external pressure reading; enters the depth variance as q^2/12 [Pa]

@@ -133,3 +133,61 @@ class DepthConverter:
             return self.unreferenced_variance_m2
         var_pa = self.pressure_quantization_pa**2 / 12.0 + self.pressure_noise_std_pa**2
         return var_pa / self.pa_per_m**2
+
+
+# ---------------------------------------------------------------------------
+# Seawater density (MEASURED mode)
+# ---------------------------------------------------------------------------
+# UNESCO 1981 international equation of state of seawater (EOS-80), as given
+# in UNESCO technical paper 44 (Fofonoff & Millard, 1983). Valid for
+# practical salinity 0..42 PSU, temperature -2..40 degC, sea pressure
+# 0..1000 bar. Temperature is on the IPTS-68 scale; the ITS-90 difference
+# (T68 = 1.00024 T90) changes density by < 0.001 kg/m^3 here and is ignored.
+
+EOS80_SALINITY_RANGE_PSU = (0.0, 42.0)
+EOS80_TEMPERATURE_RANGE_C = (-2.0, 40.0)
+
+
+def seawater_density(salinity_psu: float, temperature_c: float, sea_pressure_pa: float = 0.0) -> float:
+    """Density (kg/m^3) of seawater from salinity, temperature and pressure.
+
+    ``sea_pressure_pa`` is the pressure of the water above (absolute minus
+    surface), not absolute pressure. Negative values are clipped to 0.
+    """
+    S, T = salinity_psu, temperature_c
+    p = max(sea_pressure_pa, 0.0) / 1e5  # bar
+    S15 = S**1.5
+
+    # Density at one atmosphere.
+    rho_w = (
+        999.842594
+        + 6.793952e-2 * T
+        - 9.095290e-3 * T**2
+        + 1.001685e-4 * T**3
+        - 1.120083e-6 * T**4
+        + 6.536332e-9 * T**5
+    )
+    rho_0 = (
+        rho_w
+        + S * (0.824493 - 4.0899e-3 * T + 7.6438e-5 * T**2 - 8.2467e-7 * T**3 + 5.3875e-9 * T**4)
+        + S15 * (-5.72466e-3 + 1.0227e-4 * T - 1.6546e-6 * T**2)
+        + 4.8314e-4 * S**2
+    )
+    if p == 0.0:
+        return rho_0
+
+    # Secant bulk modulus K(S, T, p) in bar.
+    K_w = 19652.21 + 148.4206 * T - 2.327105 * T**2 + 1.360477e-2 * T**3 - 5.155288e-5 * T**4
+    K_0 = (
+        K_w
+        + S * (54.6746 - 0.603459 * T + 1.09987e-2 * T**2 - 6.1670e-5 * T**3)
+        + S15 * (7.944e-2 + 1.6483e-2 * T - 5.3009e-4 * T**2)
+    )
+    A = (
+        3.239908 + 1.43713e-3 * T + 1.16092e-4 * T**2 - 5.77905e-7 * T**3
+        + S * (2.2838e-3 - 1.0981e-5 * T - 1.6078e-6 * T**2)
+        + 1.91075e-4 * S15
+    )
+    B = 8.50935e-5 - 6.12293e-6 * T + 5.2787e-8 * T**2 + S * (-9.9348e-7 + 2.0816e-8 * T + 9.1697e-10 * T**2)
+    K = K_0 + A * p + B * p**2
+    return rho_0 / (1.0 - p / K)

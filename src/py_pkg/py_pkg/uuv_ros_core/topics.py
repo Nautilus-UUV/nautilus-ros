@@ -25,6 +25,9 @@ class UUVTopics:
     # External sensors
     EXTERNAL_TEMPERATURE = "/external/temperature"
     EXTERNAL_PRESSURE = "/external/pressure"
+    # Practical salinity (PSU). Stage 1: hardcoded on the embedded side until
+    # the salinity sensor exists.
+    EXTERNAL_SALINITY = "/external/salinity"
 
     # Buoyancy Control Unit (BCU)
     BCU_PRESSURE = "/bcu/pressure"

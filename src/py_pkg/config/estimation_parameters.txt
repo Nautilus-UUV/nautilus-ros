@@ -104,10 +104,25 @@ gyro_bias_file                   Path of the stored gyro bias (~ is expanded).
 2. salinity_node
 ----------------
 
-default_density_kg_m3            [SITE] kg/m^3. Water density in DEFAULT mode
-    (the only mode until the salinity sensor exists). Fresh water ~1000, sea
-    water ~1025. Depth carries the full density error (~2.5 % fresh vs sea).
-    Check against a known depth in the pool/lake.
+Density modes (reported in /depth density_source):
+  MEASURED  density from /external/salinity (PSU), /external/temperature
+            (degC) and pressure with the UNESCO EOS-80 equation of state.
+            Stage 1: the salinity is hardcoded on the embedded side, so set
+            it there to the site's water (fresh lake ~0-0.5 PSU, sea ~35).
+  DEFAULT   constant default_density_kg_m3; fallback whenever salinity or
+            temperature is missing, stale or outside the EOS-80 range
+            (0..42 PSU, -2..40 degC).
+  PROFILE   not implemented (needs a recorded density profile).
+
+use_measured_density             true: use MEASURED when possible. false:
+    always DEFAULT (e.g. if the salinity or temperature input is unreliable).
+default_density_kg_m3            [SITE] kg/m^3. Density in DEFAULT mode and
+    the fallback. Fresh water ~1000, sea water ~1025. Depth carries the full
+    density error (~2.5 % fresh vs sea). Check against a known depth in the
+    pool/lake.
+salinity_max_age_s               [TUNE] s. Salinity older than this -> DEFAULT.
+    Must be longer than the embedded publish period.
+temperature_max_age_s            [TUNE] s. Temperature older than this -> DEFAULT.
 gravity_mps2                     [SITE] m/s^2. Local gravity.
 pressure_quantization_pa         [HW] Pa. Resolution of /external/pressure
     (100 Pa = ~1 cm). Enters the depth variance as q^2/12.
@@ -133,8 +148,8 @@ pressure_outlier_max_consecutive [TUNE] samples. After this many rejections in
     a row the new level is accepted (no lock-out on a real step).
 density_publish_period_s         [TUNE] s. Period of /water/density.
 
-Not yet parameters (PROFILE / MEASURED modes, salinity sensor missing):
-profile depth bin size, surface-detection threshold, density model rho(S, T, p).
+Not yet parameters (PROFILE mode): profile depth bin size, surface-detection
+threshold.
 
 
 3. attitude_node
