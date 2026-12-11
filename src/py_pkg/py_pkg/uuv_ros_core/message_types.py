@@ -17,9 +17,12 @@ from nautilus_msgs.msg import (
     BcuPumpCommand,
     BcuPumpUntilPressureCommand,
     DiveInit,
+    AttitudeState,
+    Depth,
+    Float32Stamped,
     MissionCommand,
 )
-from sensor_msgs.msg import Imu, Temperature
+from sensor_msgs.msg import Imu, MagneticField, Temperature
 from std_msgs.msg import (
     Bool,
     Empty,
@@ -51,7 +54,13 @@ TOPIC_MESSAGE_MAP = {
     UUVTopics.ACU_FEEDBACK_OFFSET: Float32,
     UUVTopics.ACU_FEEDBACK_ANGLE: Float32,
     UUVTopics.IMU: Imu,
+    UUVTopics.IMU_LEFT: Imu,
+    UUVTopics.IMU_RIGHT: Imu,
     UUVTopics.IMU_FILTERED: Imu,
+    UUVTopics.MAGNETOMETER: MagneticField,
+    UUVTopics.DEPTH: Depth,
+    UUVTopics.WATER_DENSITY: Float32Stamped,
+    UUVTopics.ESTIMATION_ATTITUDE: AttitudeState,
     UUVTopics.POSITION_TARGET: Pose,
     UUVTopics.POSITION_ESTIMATION: Pose,
     UUVTopics.PATH: MissionCommand,

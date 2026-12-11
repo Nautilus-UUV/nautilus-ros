@@ -41,12 +41,28 @@ class UUVTopics:
     ACU_FEEDBACK_OFFSET = "/acu/feedback/offset"
     ACU_FEEDBACK_ANGLE = "/acu/feedback/angle"
 
-    # IMU data.
+    # IMU data. IMU is the single legacy stream stm_com and the sim bridge
+    # still publish; the estimation front-end reads the two BMI088 streams
+    # IMU_LEFT / IMU_RIGHT and merges them into IMU_FILTERED (base_link).
     IMU = "/imu"
+    IMU_LEFT = "/imu/left"
+    IMU_RIGHT = "/imu/right"
     IMU_FILTERED = "/imu/filtered"
+    MAGNETOMETER = "/magnetometer"
+
+    # Position estimation (Stage 1). salinity_node is the single pressure ->
+    # metres conversion point (DEPTH, positive down) and publishes the water
+    # density used for it; attitude_node fuses IMU_FILTERED + MAGNETOMETER +
+    # DEPTH into ESTIMATION_ATTITUDE, the control nodes' feedback source.
+    DEPTH = "/depth"
+    WATER_DENSITY = "/water/density"
+    ESTIMATION_ATTITUDE = "/estimation/attitude"
 
     # Navigation and control
     POSITION_TARGET = "/position/target"
+    # DEPRECATED: no longer published. attitude_node now publishes
+    # ESTIMATION_ATTITUDE (depth in m); bcu_node, acu_node, pathfinding and
+    # the MQTT bridge still subscribe here until they are migrated.
     POSITION_ESTIMATION = "/position/estimation"
     PATH = "/path"
     COMMAND = "/command"
