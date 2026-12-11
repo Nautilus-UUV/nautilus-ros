@@ -30,7 +30,8 @@ Until then depth is computed against the standard atmosphere and published
 with ``unreferenced_variance_m2`` so consumers can tell it is not referenced.
 
 ``/external/pressure`` is Int32 without a header, so ``/depth`` is stamped
-with the arrival time of the pressure sample.
+with the arrival time of the pressure sample, and ``/water/density`` with that
+of the last pressure sample its density was computed for.
 """
 
 from __future__ import annotations
@@ -111,6 +112,7 @@ class SalinityNode(Node):
         self._salinity_arrival: float | None = None
         self.temperature_c: float | None = None
         self._temperature_arrival: float | None = None
+        self._last_pressure_stamp = None
 
         create_subscription_for_topic(self, UUVTopics.EXTERNAL_PRESSURE, self._on_pressure)
         create_subscription_for_topic(self, UUVTopics.EXTERNAL_TEMPERATURE, self._on_temperature)
@@ -140,6 +142,7 @@ class SalinityNode(Node):
             )
             return
         now = stamp.nanoseconds * 1e-9
+        self._last_pressure_stamp = stamp
         self.surface.add(now, pressure)
         self._update_density(now, pressure - self.converter.surface_pa)
 
@@ -211,8 +214,11 @@ class SalinityNode(Node):
         )
 
     def _publish_density(self) -> None:
+        # Stamped with the pressure sample the density was last computed for
+        # (sample time, not publish time); publish time until one arrived.
         out = Float32Stamped()
-        out.header.stamp = self._now().to_msg()
+        stamp = self._last_pressure_stamp if self._last_pressure_stamp is not None else self._now()
+        out.header.stamp = stamp.to_msg()
         out.data = float(self.converter.density_kg_m3)
         self.density_pub.publish(out)
 

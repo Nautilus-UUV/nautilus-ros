@@ -132,6 +132,15 @@ def test_density_published(h):
     assert h.densities[-1].data == pytest.approx(1000.0)
 
 
+def test_density_stamped_with_pressure_sample_time(h):
+    _pressure(h, 101_325.0)
+    h.spin_until(lambda: h.depths)
+    depth_stamp = h.depths[-1].header.stamp
+    h.densities.clear()
+    h.spin_until(lambda: h.densities, timeout=2.0)
+    assert h.densities[-1].header.stamp == depth_stamp
+
+
 class TestMeasuredDensity:
     def _depth_at(self, h, depth_m=10.0):
         h.publish_dive_init(100_000.0)
