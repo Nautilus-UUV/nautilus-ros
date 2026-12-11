@@ -9,11 +9,21 @@ Parameterized by a single ``scenario:=`` launch arg. The scenario YAML's
 ``control:`` block is compiled into per-node parameter dicts via
 ``py_pkg.scenarios.compile``; the ``rig:`` block is never read here.
 
+Estimation parameters are NOT part of the scenario: they come from
+``config/estimation.yaml`` (tuning) and ``config/sensor_calibration.yaml``
+(calibration results), overridable with the ``estimation_params:=`` and
+``sensor_calibration:=`` launch args. See ``config/estimation_parameters.txt``.
+
 Composition (inputs -> outputs):
-    /imu                -> imu_prefilter -> /imu/filtered
-    /imu/filtered +     -> attitude_node -> /position/estimation
-      /external/pressure                    (roll/pitch from gravity; gauge
-      + /init/dive                          depth in position.z)
+    /imu/left +         -> imu_prefilter_node -> /imu/filtered (base_link)
+      /imu/right
+    /external/pressure  -> salinity_node -> /depth (m, positive down)
+      + /init/dive                          + /water/density
+    /imu/filtered +     -> attitude_node -> /estimation/attitude
+      /magnetometer + /depth
+    NOTE (Stage 1 migration): stm_com and the sim bridge still publish a
+    single /imu, and bcu_node / acu_node / pathfinding still read the
+    no-longer-published /position/estimation; they are migrated separately.
     /position/target +  -> bcu_node    -> /bcu/rpm + /bcu/valves
       /position/estimation
     /position/target +  -> acu_node      -> /acu/pitch + /acu/roll
@@ -64,13 +74,16 @@ def _default_scenario_path() -> str:
     )
 
 
+def _default_config_path(name: str) -> str:
+    return os.path.join(get_package_share_directory("py_pkg"), "config", name)
+
+
 def _wire_control_stack(context, *_args, **_kwargs):
     # OpaqueFunction so LaunchConfiguration is resolvable. Only the
     # `.control` half of the scenario is read here.
     from py_pkg.scenarios.compile import (
         params_for_acu_node,
         params_for_bcu_node,
-        params_for_imu_prefilter,
     )
     from py_pkg.scenarios.loader import load_scenario
 
@@ -80,19 +93,31 @@ def _wire_control_stack(context, *_args, **_kwargs):
     lifeguard_timeout_s = float(
         LaunchConfiguration("lifeguard_timeout_s").perform(context)
     )
+    estimation_params = [
+        LaunchConfiguration("estimation_params").perform(context),
+        LaunchConfiguration("sensor_calibration").perform(context),
+    ]
     return [
         Node(
             package="py_pkg",
             executable="imu_prefilter",
-            name="imu_prefilter",
+            name="imu_prefilter_node",
             output="screen",
-            parameters=[params_for_imu_prefilter(control)],
+            parameters=estimation_params,
+        ),
+        Node(
+            package="py_pkg",
+            executable="salinity_node",
+            name="salinity_node",
+            output="screen",
+            parameters=estimation_params,
         ),
         Node(
             package="py_pkg",
             executable="attitude_node",
             name="attitude_node",
             output="screen",
+            parameters=estimation_params,
         ),
         Node(
             package="py_pkg",
@@ -171,6 +196,22 @@ def generate_launch_description():
                 description=(
                     "Path to a scenario YAML. Loaded via py_pkg.scenarios.load_scenario "
                     "to parameterize every controller; defaults to the installed nominal (fault-injection off)."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "estimation_params",
+                default_value=_default_config_path("estimation.yaml"),
+                description=(
+                    "ROS 2 parameter file with the tuning of imu_prefilter_node, "
+                    "salinity_node and attitude_node."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "sensor_calibration",
+                default_value=_default_config_path("sensor_calibration.yaml"),
+                description=(
+                    "ROS 2 parameter file with the IMU / magnetometer calibration "
+                    "results (biases, scale, mounting, noise)."
                 ),
             ),
             DeclareLaunchArgument(

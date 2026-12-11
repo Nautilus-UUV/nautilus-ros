@@ -138,41 +138,5 @@ class ControllersSpec(StrictModel):
     acu_roll: AcuRollSpec = Field(default_factory=AcuRollSpec)
 
 
-class ImuPrefilterSpec(StrictModel):
-    """Raw-IMU EMA prefilter — the first stage of the estimation front-end.
-
-    `alpha` is the EMA coefficient (0 = very smooth, 1 = no filtering) applied
-    to the six accel/gyro components. It sets the bandwidth of the signal the
-    attitude estimator sees, since `attitude_node` adds no filter of its own,
-    and it is also what band-limits the stream the MQTT egress decimates to
-    10 Hz by sample-dropping.
-
-    0.15 puts the -3 dB cutoff at ~5 Hz for a 200 Hz IMU
-    (alpha = 1 - exp(-2*pi*fc/fs)) with ~28 ms of group delay
-    (~(1-alpha)/alpha samples).
-    """
-
-    alpha: float = 0.15
-
-    @model_validator(mode="after")
-    def _check_prefilter_params(self) -> ImuPrefilterSpec:
-        if not 0.0 < self.alpha <= 1.0:
-            raise ValueError(
-                f"prefilter alpha must be in (0, 1] (got {self.alpha}); "
-                "0 would freeze the filter on its first sample"
-            )
-        return self
-
-
-class AttitudeSpec(StrictModel):
-    pass  # same
-
-
-class EstimatorSpec(StrictModel):
-    prefilter: ImuPrefilterSpec = Field(default_factory=ImuPrefilterSpec)
-    attitude: AttitudeSpec = Field(default_factory=AttitudeSpec)
-
-
 class ControlScenario(StrictModel):
     controllers: ControllersSpec = Field(default_factory=ControllersSpec)
-    estimator: EstimatorSpec = Field(default_factory=EstimatorSpec)

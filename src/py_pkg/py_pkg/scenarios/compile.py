@@ -34,7 +34,6 @@ from .spec.control import (
     AcuRollSpec,
     ControlScenario,
     DepthSpec,
-    ImuPrefilterSpec,
 )
 from .spec.rig import (
     FaultScheduleSpec,
@@ -159,18 +158,6 @@ def acu_roll_spec_from_node(node: Node) -> AcuRollSpec:
             node, "acu_roll.derivative_filter", default.derivative_filter
         ),
     )
-
-
-def params_for_imu_prefilter(scen: ControlScenario) -> dict[str, Any]:
-    return {"alpha": scen.estimator.prefilter.alpha}
-
-
-def imu_prefilter_spec_from_node(node: Node) -> ImuPrefilterSpec:
-    """Read prefilter params off `node` into a typed ImuPrefilterSpec."""
-
-    default = ImuPrefilterSpec()
-
-    return ImuPrefilterSpec(alpha=_param(node, "alpha", default.alpha))
 
 
 # ---------------------------------------------------------------------------

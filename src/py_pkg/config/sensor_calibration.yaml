@@ -1,0 +1,49 @@
+# Sensor calibration of the position estimation (Stage 1).
+#
+# Results of the bench / pool calibration tests (see
+# config/estimation_parameters.txt). Kept apart from estimation.yaml so a
+# calibration run only replaces this file. Override with
+#   sensor_calibration:=/path/to/file.yaml
+#
+# Frames: base_link is FRD (x forward, y right, z down). mount_rpy_deg is the
+# orientation of the sensor's own frame in base_link (ZYX roll, pitch, yaw).
+# The gyro bias below is only a fallback: imu_prefilter_node captures it at the
+# surface before each dive and stores it in gyro_bias_file.
+
+imu_prefilter_node:
+  ros__parameters:
+    left:
+      # left IMU accel bias, IMU frame, from bench calibration [m/s^2]
+      accel_bias: [0.0, 0.0, 0.0]
+      # left IMU accel scale factor per axis, applied after the bias [-]
+      accel_scale: [1.0, 1.0, 1.0]
+      # left IMU gyro bias used until one is captured or loaded from gyro_bias_file [rad/s]
+      gyro_bias: [0.0, 0.0, 0.0]
+      # left IMU mounting: roll, pitch, yaw (ZYX) of the IMU frame in base_link [deg]
+      mount_rpy_deg: [0.0, 0.0, 0.0]
+      # left IMU accel noise std after the low-pass (fills the output covariance) [m/s^2]
+      accel_noise_std_mps2: 0.01
+      # left IMU gyro noise std after the low-pass (fills the output covariance) [rad/s]
+      gyro_noise_std_radps: 0.003
+    right:
+      # right IMU accel bias, IMU frame, from bench calibration [m/s^2]
+      accel_bias: [0.0, 0.0, 0.0]
+      # right IMU accel scale factor per axis, applied after the bias [-]
+      accel_scale: [1.0, 1.0, 1.0]
+      # right IMU gyro bias used until one is captured or loaded from gyro_bias_file [rad/s]
+      gyro_bias: [0.0, 0.0, 0.0]
+      # right IMU mounting: roll, pitch, yaw (ZYX) of the IMU frame in base_link [deg]
+      mount_rpy_deg: [0.0, 0.0, 0.0]
+      # right IMU accel noise std after the low-pass (fills the output covariance) [m/s^2]
+      accel_noise_std_mps2: 0.01
+      # right IMU gyro noise std after the low-pass (fills the output covariance) [rad/s]
+      gyro_noise_std_radps: 0.003
+
+attitude_node:
+  ros__parameters:
+    # hard-iron offset, magnetometer frame (from calibration) [uT]
+    mag_hard_iron_uT: [0.0, 0.0, 0.0]
+    # soft-iron matrix, row-major 3x3 (from calibration) [-]
+    mag_soft_iron: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    # magnetometer mounting: roll, pitch, yaw (ZYX) of its frame in base_link [deg]
+    mag_mount_rpy_deg: [0.0, 0.0, 0.0]

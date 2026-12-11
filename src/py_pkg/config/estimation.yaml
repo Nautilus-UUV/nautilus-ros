@@ -1,0 +1,126 @@
+# Position estimation (Stage 1) tuning parameters.
+#
+# Loaded by launch/control_stack.launch.py for imu_prefilter_node,
+# salinity_node and attitude_node. Override the file with
+#   estimation_params:=/path/to/file.yaml
+# Parameters are read once at start-up: restart the node after a change.
+# Floats must be written with a decimal point (1.0, not 1): ROS 2 rejects an
+# integer for a double parameter. See config/estimation_parameters.txt for
+# what each value is and which ones must be determined by tests.
+
+imu_prefilter_node:
+  ros__parameters:
+    # frame_id stamped on /imu/filtered
+    frame_id: "base_link"
+    # local gravity, used by the plausibility and static checks [m/s^2]
+    gravity_mps2: 9.806
+    # first-order low-pass cutoff on accel and gyro; keep well above the ACU control bandwidth. <= 0 disables [Hz]
+    lowpass_cutoff_hz: 5.0
+    # a gap between two samples of one IMU longer than this restarts its low-pass [s]
+    max_gap_s: 0.5
+    # an IMU whose last sample is older than this is treated as missing [s]
+    max_input_age_s: 0.2
+    # left/right accel difference (base_link, filtered) above which the IMUs disagree [m/s^2]
+    disagreement_accel_mps2: 0.5
+    # left/right gyro difference (base_link, filtered) above which the IMUs disagree [rad/s]
+    disagreement_gyro_radps: 0.05
+    # accel measurement range configured on the BMI088 (3, 6, 12 or 24) [g]
+    accel_range_g: 24.0
+    # gyro measurement range configured on the BMI088 (125 .. 2000) [deg/s]
+    gyro_range_dps: 2000.0
+    # a raw value at or above this fraction of the range counts as saturated [-]
+    saturation_fraction: 0.98
+    # this many identical consecutive raw samples flag the IMU as stuck [samples]
+    stuck_samples: 50
+    # filtered accel norm further than this from g flags the IMU as implausible [m/s^2]
+    accel_norm_tolerance_mps2: 3.0
+    # start in CALIBRATING and capture the gyro bias once the vehicle is static
+    calibrate_on_start: true
+    # length of the static window the gyro bias is averaged over [s]
+    gyro_bias_window_s: 10.0
+    # give up calibrating after this long and keep the stored bias. <= 0 waits forever [s]
+    gyro_bias_timeout_s: 120.0
+    # static check: mean accel norm within this of g [m/s^2]
+    static_accel_norm_tolerance_mps2: 0.3
+    # static check: max std of the accel norm over the window [m/s^2]
+    static_accel_norm_std_max_mps2: 0.05
+    # static check: max std of each gyro axis over the window [rad/s]
+    static_gyro_std_max_radps: 0.01
+    # file the captured gyro bias is stored in and loaded from at start-up
+    gyro_bias_file: "~/.ros/nautilus/imu_gyro_bias.yaml"
+
+salinity_node:
+  ros__parameters:
+    # water density used in DEFAULT mode (fresh ~1000, sea ~1025) [kg/m^3]
+    default_density_kg_m3: 1000.0
+    # local gravity used in depth = dp / (rho * g) [m/s^2]
+    gravity_mps2: 9.806
+    # resolution of the external pressure reading; enters the depth variance as q^2/12 [Pa]
+    pressure_quantization_pa: 100.0
+    # external pressure sensor noise std at rest; enters the depth variance [Pa]
+    pressure_noise_std_pa: 10.0
+    # depth variance published until a surface reference is registered [m^2]
+    unreferenced_variance_m2: 100.0
+    # pressure readings this far back are averaged into the surface reference at /init/dive [s]
+    surface_window_s: 3.0
+    # fewest readings in the window for the capture to be used [samples]
+    surface_min_samples: 5
+    # max - min of the readings in the window above this rejects the capture (waves, motion) [Pa]
+    surface_max_spread_pa: 500.0
+    # lowest absolute pressure accepted as a surface reference [Pa]
+    surface_plausible_min_pa: 90000.0
+    # highest absolute pressure accepted as a surface reference [Pa]
+    surface_plausible_max_pa: 110000.0
+    # a sample jumping more than this from the last accepted one is dropped. <= 0 disables [Pa]
+    pressure_outlier_gate_pa: 20000.0
+    # after this many rejections in a row the new level is accepted [samples]
+    pressure_outlier_max_consecutive: 5
+    # period of /water/density [s]
+    density_publish_period_s: 1.0
+
+attitude_node:
+  ros__parameters:
+    # local gravity, reference for the accel gating [m/s^2]
+    gravity_mps2: 9.806
+    # max rate of /estimation/attitude; every IMU sample is still integrated. <= 0 publishes every IMU sample [Hz]
+    publish_rate_hz: 50.0
+    # static alignment window at start-up (averages out surface waves) [s]
+    init_window_s: 2.0
+    # IMU gaps longer than this are not integrated (logged instead) [s]
+    imu_max_dt_s: 0.1
+    # complementary filter: accel correction gain (higher = trust accel more, gyro less) [rad/s]
+    kp: 0.5
+    # complementary filter: accel integral gain (slow residual gyro-bias trim). 0 disables [rad/s^2]
+    ki: 0.005
+    # full accel correction while | |a| - g | is below this [m/s^2]
+    accel_gate_low_mps2: 0.2
+    # no accel correction once | |a| - g | is above this (linear fade in between) [m/s^2]
+    accel_gate_high_mps2: 1.0
+    # depth filter process noise: white vertical-acceleration PSD [m^2/s^3]
+    depth_accel_noise_psd: 0.001
+    # floor on the /depth measurement variance [m^2]
+    depth_min_variance_m2: 0.0001
+    # vertical-velocity variance when the depth filter (re)starts [(m/s)^2]
+    depth_initial_velocity_variance: 0.25
+    # a /depth sample this far from the prediction restarts the depth filter (e.g. surface re-referenced) [m]
+    depth_reset_gate_m: 1.0
+    # stop publishing if the last /depth is older than this [s]
+    depth_max_age_s: 1.0
+    # use /magnetometer for yaw (false in Stage 1: no magnetometer fitted)
+    use_magnetometer: false
+    # yaw correction gain from the magnetometer heading [1/s]
+    kp_mag: 0.2
+    # a magnetometer sample older than this is invalid [s]
+    mag_max_age_s: 0.5
+    # magnetic declination at the site (east positive), from the World Magnetic Model [deg]
+    mag_declination_deg: 3.0
+    # expected total field strength at the site, from the World Magnetic Model [uT]
+    mag_expected_total_uT: 48.0
+    # allowed deviation of the measured field strength [uT]
+    mag_total_tolerance_uT: 5.0
+    # expected inclination (dip) at the site, positive down, from the World Magnetic Model [deg]
+    mag_expected_inclination_deg: 63.0
+    # allowed deviation of the measured inclination [deg]
+    mag_inclination_tolerance_deg: 5.0
+    # minimum horizontal field to compute a heading [uT]
+    mag_min_horizontal_uT: 5.0
