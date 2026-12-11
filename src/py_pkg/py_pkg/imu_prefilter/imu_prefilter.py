@@ -15,7 +15,7 @@ in ``gyro_bias_file`` so a node restart keeps it. Until a new static window has
 been captured the stored bias (else the ``<side>.gyro_bias`` parameter) applies.
 
 All parameters are listed in ``PARAMS`` below; values are set in
-``config/estimation.yaml`` and ``config/imu_calibration.yaml``.
+``config/estimation.yaml`` and ``config/sensor_calibration.yaml``.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from rclpy.time import Time
 from sensor_msgs.msg import Imu
 from std_srvs.srv import Trigger
 
+from py_pkg.calib.imu_alignment import lowpass_noise_std
 from py_pkg.imu_prefilter.processing import (
     FusionConfig,
     GyroBiasCalibrator,
@@ -83,9 +84,15 @@ def _side_params(side: str) -> tuple[Param, ...]:
         Param(f"{side}.accel_bias", [0.0, 0.0, 0.0], "m/s^2", f"{side} IMU accel bias, IMU frame, from bench calibration"),
         Param(f"{side}.accel_scale", [1.0, 1.0, 1.0], "-", f"{side} IMU accel scale factor per axis, applied after the bias"),
         Param(f"{side}.gyro_bias", [0.0, 0.0, 0.0], "rad/s", f"{side} IMU gyro bias used until one is captured or loaded from gyro_bias_file"),
-        Param(f"{side}.mount_rpy_deg", [0.0, 0.0, 0.0], "deg", f"{side} IMU mounting: roll, pitch, yaw (ZYX) of the IMU frame in base_link"),
+        Param(f"{side}.mount_rpy_deg", [0.0, 0.0, 0.0], "deg", f"{side} IMU mounting: roll, pitch, yaw (ZYX) of the IMU frame in base_link; yaw needs the dynamic test"),
         Param(f"{side}.accel_noise_std_mps2", 0.01, "m/s^2", f"{side} IMU accel noise std after the low-pass (fills the output covariance)"),
         Param(f"{side}.gyro_noise_std_radps", 0.003, "rad/s", f"{side} IMU gyro noise std after the low-pass (fills the output covariance)"),
+        # Allan-variance results. Record only: the node logs the std they
+        # predict after the low-pass next to the configured *_noise_std.
+        Param(f"{side}.accel_noise_density", 0.0, "m/s^2/sqrt(Hz)", f"{side} IMU accel white-noise density (Allan deviation at tau = 1 s). 0 = not measured"),
+        Param(f"{side}.gyro_noise_density", 0.0, "rad/s/sqrt(Hz)", f"{side} IMU gyro white-noise density (angle random walk). 0 = not measured"),
+        Param(f"{side}.accel_random_walk", 0.0, "m/s^3/sqrt(Hz)", f"{side} IMU accel bias random walk (Allan deviation slope +1/2, at tau = 3 s). 0 = not measured"),
+        Param(f"{side}.gyro_random_walk", 0.0, "rad/s^2/sqrt(Hz)", f"{side} IMU gyro bias random walk (Allan deviation slope +1/2, at tau = 3 s). 0 = not measured"),
     )
 
 
@@ -171,6 +178,7 @@ class ImuPrefilter(Node):
                 gyro_std_max_radps=p["static_gyro_std_max_radps"],
                 gravity_mps2=p["gravity_mps2"],
             )
+            self._log_noise_prediction(side, p)
             source = "bias file" if side in stored else "parameter"
             self.get_logger().info(
                 f"{side} gyro bias from {source}: {np.round(calib.gyro_bias, 5).tolist()} rad/s"
@@ -206,6 +214,19 @@ class ImuPrefilter(Node):
             f"IMU prefilter started: {UUVTopics.IMU_LEFT} + {UUVTopics.IMU_RIGHT} -> "
             f"{UUVTopics.IMU_FILTERED} (cutoff {p['lowpass_cutoff_hz']} Hz)"
         )
+
+    def _log_noise_prediction(self, side: str, p: dict) -> None:
+        """Compare the configured noise std with the one the Allan noise density predicts."""
+        cutoff = p["lowpass_cutoff_hz"]
+        for kind, std_name, unit in (("accel", "accel_noise_std_mps2", "m/s^2"), ("gyro", "gyro_noise_std_radps", "rad/s")):
+            density = p[f"{side}.{kind}_noise_density"]
+            if density <= 0.0 or cutoff <= 0.0:
+                continue
+            predicted = lowpass_noise_std(density, cutoff)
+            self.get_logger().info(
+                f"{side} {kind} noise std: configured {p[f'{side}.{std_name}']:.4g} {unit}, "
+                f"predicted from noise density at {cutoff:g} Hz {predicted:.4g} {unit} (sensor at rest, no vibration)"
+            )
 
     # ------------------------------------------------------------------ calib
 

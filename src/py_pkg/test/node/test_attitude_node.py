@@ -10,7 +10,8 @@ Contracts pinned here:
 * orientation decodes to the roll/pitch implied by the gravity vector, yaw 0
   and magnetometer_valid false (no magnetometer in Stage 1);
 * depth follows /depth; header stamp is the IMU sample's stamp;
-* a stale /depth stops the output instead of repeating cached values.
+* a stale /depth stops the output instead of repeating cached values;
+* with ``pressure_port_offset_m`` the depth is that of base_link, not the port.
 """
 
 import math
@@ -149,3 +150,22 @@ class TestOutput:
             h.spin_for(0.01)
         h.spin_for(0.1)
         assert h.received == []
+
+
+class TestPressurePortLeverArm:
+    def test_forward_port_pitched_up_reads_shallower(self):
+        """Port 1 m forward, nose up 30 deg: the port is 0.5 m above base_link."""
+        overrides = OVERRIDES + [Parameter("pressure_port_offset_m", value=[1.0, 0.0, 0.0])]
+        harness = NodeHarness(lambda: AttitudeNode(parameter_overrides=overrides), _AttitudeTester)
+        try:
+            _align(harness, pitch_deg=30.0, depth_m=3.0, duration_s=0.3)
+            harness.spin_until(lambda: len(harness.received) > 0, timeout=2.0)
+            # Samples before the alignment were corrected as level (offset 0):
+            # the depth filter restarts on the 0.5 m step (depth_reset_gate_m).
+            for _ in range(10):
+                harness.publish_imu(pitch_deg=30.0)
+                harness.publish_depth(3.0)
+                harness.spin_for(0.01)
+            assert harness.received[-1].depth_m == pytest.approx(3.5, abs=0.05)
+        finally:
+            harness.shutdown()

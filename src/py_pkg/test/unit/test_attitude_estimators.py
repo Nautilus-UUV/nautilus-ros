@@ -181,3 +181,24 @@ class TestDepthKalmanFilter:
         kf.update(5.0, -2.0, 1e-4)  # surface re-referenced: frame jumped
         assert kf.resets == 1
         assert kf.predict(5.0) == (-2.0, 0.0)
+
+
+class TestPortDepthOffset:
+    def test_level_uses_z_offset(self):
+        from py_pkg.attitude.estimators import port_depth_offset
+
+        assert port_depth_offset(None, np.array([0.3, 0.0, 0.2])) == pytest.approx(0.2)
+
+    def test_pitch_moves_forward_port(self):
+        from py_pkg.attitude.estimators import port_depth_offset
+        from py_pkg.rotation import quat_from_rpy
+
+        q = quat_from_rpy(0.0, math.radians(30.0), 0.0)  # nose up
+        assert port_depth_offset(q, np.array([1.0, 0.0, 0.0])) == pytest.approx(-0.5)
+
+    def test_roll_moves_side_port(self):
+        from py_pkg.attitude.estimators import port_depth_offset
+        from py_pkg.rotation import quat_from_rpy
+
+        q = quat_from_rpy(math.radians(30.0), 0.0, 0.0)  # right side down
+        assert port_depth_offset(q, np.array([0.0, 1.0, 0.0])) == pytest.approx(0.5)

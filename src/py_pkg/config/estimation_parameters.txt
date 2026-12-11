@@ -8,9 +8,12 @@ Where the values live
 ---------------------
 config/estimation.yaml          tuning values (filter gains, thresholds, timeouts)
 config/sensor_calibration.yaml  results of calibration tests (IMU biases, scale,
-                                mounting, noise; magnetometer iron calibration)
+                                mounting, noise; magnetometer iron calibration;
+                                pressure port position)
+config/calibration_reports/     one report per calibration run (see section 0)
 gyro_bias_file (runtime)        gyro bias captured by imu_prefilter_node at the
                                 surface; default ~/.ros/nautilus/imu_gyro_bias.yaml
+tools/calib/imu_calib.py        IMU timing and mounting calibration from a rosbag
 
 Both YAML files are loaded by launch/control_stack.launch.py. Use another file
 with the launch arguments estimation_params:=... and sensor_calibration:=...
@@ -30,6 +33,36 @@ Marks:
   [HW]    must match the hardware / firmware configuration
 
 
+0. Recordings and calibration reports
+-------------------------------------
+
+Recording (all tests):
+  ros2 bag record /imu/left /imu/right /imu/filtered /external/pressure \
+      /external/temperature /external/salinity /depth /estimation/attitude
+  - Record the raw streams (/imu/left, /imu/right) for every calibration:
+    the calibration tools work on raw data, /imu/filtered already has the
+    old calibration applied.
+  - Static recordings: vehicle on foam or a padded stand, pump and masses off
+    unless the test says otherwise, nobody touching the bench.
+  - Dynamic recordings: excite all three axes (roll, pitch and yaw, several
+    times each, rates of ~0.5-2 rad/s); a single-axis motion leaves the
+    rotation about that axis undetermined. Keep the vehicle still for a few
+    seconds at the start and at the end, and avoid shocks (knocks, drops)
+    at the start and end, they saturate the IMU and spoil the time alignment.
+  - Note the temperature (BMI088 internal temperature if the firmware sends
+    it, else /internal/temperature or a thermometer next to the IMUs) at the
+    start and end of each recording.
+
+Calibration report: every calibration run gets a folder
+  config/calibration_reports/YYYY-MM-DD_<test>/
+with a README.md from config/calibration_reports/TEMPLATE.md: date, operator,
+vehicle state, temperature, BMI088 firmware configuration (accel_range_g,
+gyro_range_dps, output data rate, internal filter bandwidth), bag name and
+storage location (bags are not committed), tool output, plots, residuals and
+the resulting YAML lines. Update the "last calibration" line in
+sensor_calibration.yaml when its values change.
+
+
 1. imu_prefilter_node
 ---------------------
 
@@ -41,19 +74,114 @@ left/right.accel_bias            [TEST] m/s^2, 3 values, IMU frame
 left/right.accel_scale           [TEST] -, 3 values
     Accelerometer scale factor per axis, from the same six-position test:
     scale = 2 g / (up - down). Applied as (raw - bias) * scale.
+    The six-position test gives bias and scale only. It does not see axis
+    misalignment (non-orthogonal sensor axes), which appears as a small
+    cross-coupling between axes.
+    Optional multi-position calibration (once per IMU, imu_tk style):
+    12-20 static orientations (~30 s each, spread over the sphere, no two
+    alike), least-squares fit of bias (3), scale (3) and axis misalignment
+    (3, lower-triangular) so that the corrected accel norm equals g in every
+    orientation. Compare it once with the six-position result: if the
+    misalignment angles are below ~0.1 deg and the norm residuals do not
+    improve noticeably, keep the six-position values. If misalignment
+    matters, the node needs a new accel_misalignment parameter (not
+    implemented).
 left/right.gyro_bias             [TEST] rad/s, 3 values, IMU frame
     Fallback gyro bias only, used when no bias file exists yet. The node
     measures it itself before each dive (see gyro_bias_* below). Fill in the
     mean gyro of a static bench recording.
 left/right.mount_rpy_deg         [TEST/HW] deg, roll pitch yaw (ZYX)
-    Orientation of the IMU's own frame in base_link. From the CAD/mounting,
-    then checked with the vehicle level and still: the filtered accel must
-    read about (0, 0, -9.81) m/s^2 for both IMUs.
+    Orientation of the IMU's own frame in base_link. Start from the
+    CAD/mounting.
+    Static level check: vehicle level and still, the filtered accel must read
+    about (0, 0, -9.81) m/s^2 for both IMUs. This verifies roll and pitch
+    only: yaw (rotation about gravity) does not change the accel reading, so
+    it is unobservable from a static test.
+    Dynamic test for yaw (and a check of roll/pitch), see test step 5:
+    (a) Left vs right: rotate the vehicle by hand about all axes and fit the
+        rotation between the two IMUs' angular velocities (least squares,
+        Kabsch/Wahba):
+          tools/calib/imu_calib.py relative BAG --left-mount-rpy R P Y
+        Prints right.mount_rpy_deg given the left mounting, the residual RMS
+        (should be close to the gyro noise) and the axis spread (> 0.05,
+        else rotate about more axes).
+    (b) IMU vs base_link: rotate about known body axes and align the
+        measured rotation axis with them. Roll cradle (about base_link x)
+        and turntable (about base_link z), times in s from the bag start:
+          tools/calib/imu_calib.py mount BAG --imu left --prior-rpy R P Y \
+              --run 5 35 x --run 45 75 z
+        Two non-parallel axes give all three angles. One axis only corrects
+        the CAD mounting in two angles (a roll-cradle run about x fixes yaw
+        and pitch); the third then comes from the CAD / level check.
+    Expect residuals below ~0.5 deg. A change from the CAD values of more
+    than a few degrees means the CAD frame or the axis assignment is wrong.
 left/right.accel_noise_std_mps2  [TEST] m/s^2
 left/right.gyro_noise_std_radps  [TEST] rad/s
     Noise std of the low-passed signal; only fills the covariance of
     /imu/filtered. Static recording, std of /imu/filtered per axis (take the
-    largest axis). Repeat with the BCU pump running to see the vibration case.
+    largest axis). Repeat with the BCU pump running to see the vibration
+    case, and set the larger of the two (the covariance should describe
+    operation, not the quiet bench).
+    Check against the Allan noise density N (below): for a first-order
+    low-pass with cutoff f_c (lowpass_cutoff_hz) the equivalent noise
+    bandwidth is pi/2 * f_c, so at rest
+      std = N * sqrt(pi/2 * f_c)
+    valid while f_c is well below the BMI088's own output bandwidth. The node
+    logs this prediction next to the configured value at start-up. A
+    measured static std clearly above it means vibration, a loose mount or
+    quantisation (gyro step at +-2000 deg/s: 0.061 deg/s, i.e. a std of
+    ~3e-4 rad/s).
+    BMI088 datasheet, for orientation: gyro ~0.014 deg/s/sqrt(Hz)
+    (2.4e-4 rad/s/sqrt(Hz)), accel ~175 ug/sqrt(Hz) (1.7e-3 m/s^2/sqrt(Hz)),
+    i.e. ~7e-4 rad/s and ~5e-3 m/s^2 at f_c = 5 Hz.
+left/right.accel_noise_density   [TEST] m/s^2/sqrt(Hz)
+left/right.gyro_noise_density    [TEST] rad/s/sqrt(Hz)
+left/right.accel_random_walk     [TEST] m/s^3/sqrt(Hz)
+left/right.gyro_random_walk      [TEST] rad/s^2/sqrt(Hz)
+    Allan-variance results per sensor; 0 = not measured. Record only: the
+    node does not use them in the filter, it logs the noise std they predict
+    (see above). They are the basis for the noise std, gyro_bias_window_s,
+    ki and the expected yaw drift.
+    Test (step 1): static raw recording of /imu/left and /imu/right, at
+    least 3 h (overnight is better), at constant temperature (let the
+    vehicle soak for 30 min first, no sun, no air conditioning cycling),
+    vehicle on foam, nothing running. Compute the Allan deviation per axis,
+    e.g. with allan_variance_ros (a ROS 1 package: convert the bag or run it
+    in a ROS 1 container) or any Allan deviation script.
+    Read from the log-log plot (take the worst axis):
+      noise density N  = Allan deviation at tau = 1 s on the slope -1/2 line
+      random walk   K  = value of the slope +1/2 line at tau = 3 s
+      bias instability = minimum of the curve / 0.664 (for the report)
+    allan_variance_ros writes them as accelerometer_noise_density,
+    gyroscope_noise_density, accelerometer_random_walk and
+    gyroscope_random_walk, in the units above.
+    What the gyro values mean for the tuning:
+    - gyro_bias_window_s: the captured bias has a std of about
+      N_g / sqrt(window). Longer windows help only up to the tau of the
+      Allan minimum; beyond it the bias itself wanders.
+    - ki: the bias trim of the complementary filter has a time constant of
+      about kp / ki (100 s with the defaults). The bias drifts by about
+      K_g * sqrt(t) over a time t: if that stays far below the accuracy
+      needed over a dive, ki can stay small; it must stay slow enough not to
+      absorb real attitude changes from pump and mass motion.
+    - Yaw: with accel only, the bias about the vertical axis is not
+      observable, so ki cannot remove it (Stage 1, no magnetometer). The
+      gyro-only yaw error after a time t is roughly
+        b_z * t + N_g * sqrt(t) + K_g * sqrt(t^3 / 3)
+      with b_z the residual bias after the capture (N_g / sqrt(window) plus
+      any temperature change since). Example: N_g = 2.4e-4 rad/s/sqrt(Hz),
+      10 s window -> b_z ~ 0.004 deg/s -> ~8 deg after 30 min from b_z alone.
+
+Temperature: the BMI088 gyro and accel biases depend on temperature, and the
+water at depth is colder than the bench. Repeat the static test (step 2) and
+the six-position test (step 3) cold, test step 6: vehicle in a fridge or
+sealed in cold water, at least 30 min to reach equilibrium. Record the
+temperature with every calibration (section 0). Before a dive, let the
+vehicle soak in the water before the gyro bias capture (or call
+/imu_prefilter_node/calibrate_gyro again), so the bias is taken at water
+temperature. If the accel bias shifts by more than ~0.05 m/s^2 between warm
+and cold, calibrate at the water temperature (a temperature model is not
+implemented).
 
 1.2 Tuning (config/estimation.yaml)
 
@@ -63,15 +191,22 @@ lowpass_cutoff_hz                [TEST/TUNE] Hz. First-order low-pass on accel
     and gyro. Must stay well above the ACU control bandwidth. Determine from a
     spectrum of a recording with the pump running: cut below the vibration
     peak. <= 0 disables the filter.
-max_gap_s                        [TUNE] s. A longer gap between two samples of
-    one IMU restarts its low-pass instead of blending across the gap.
-max_input_age_s                  [TUNE] s. An IMU silent for longer is treated
-    as missing (DEGRADED). Set to a few IMU periods.
+max_gap_s                        [TEST/TUNE] s. A longer gap between two
+    samples of one IMU restarts its low-pass instead of blending across the
+    gap. From the step-0 interval histogram: a few times the longest normal
+    interval.
+max_input_age_s                  [TEST/TUNE] s. An IMU silent for longer is
+    treated as missing (DEGRADED). From the step-0 histogram: above the
+    longest normal gap, a few IMU periods.
 disagreement_accel_mps2          [TEST/TUNE] m/s^2
 disagreement_gyro_radps          [TEST/TUNE] rad/s
     Left/right difference (base_link, filtered) above which the IMUs are
     reported as disagreeing. Set to ~4x the observed left-right difference
-    in a static and a pump-running recording.
+    in a static and a pump-running recording, and check a dynamic one: a
+    left/right clock offset dt (step 0) adds a difference of about
+    |d omega/dt| * dt to the gyro and g * |omega| * dt to the accel while
+    the vehicle rotates (dt = 10 ms at 1 rad/s: ~0.1 m/s^2). The thresholds
+    must cover that, or the offset must be fixed in the firmware.
 accel_range_g                    [HW] g. BMI088 accel range set in the firmware
     (3, 6, 12, 24). Used for the saturation check.
 gyro_range_dps                   [HW] deg/s. BMI088 gyro range set in the
@@ -87,8 +222,9 @@ calibrate_on_start               true: start in CALIBRATING and capture the gyro
     bias as soon as the vehicle has been static for gyro_bias_window_s.
     Calibration can be restarted any time with:
       ros2 service call /imu_prefilter_node/calibrate_gyro std_srvs/srv/Trigger
-gyro_bias_window_s               [TUNE] s. Static window the gyro bias is
-    averaged over. Longer = less noise in the bias.
+gyro_bias_window_s               [TEST/TUNE] s. Static window the gyro bias is
+    averaged over. Longer = less noise in the bias (std ~ N_g / sqrt(window),
+    see the Allan test); no gain beyond the tau of the Allan minimum.
 gyro_bias_timeout_s              [TUNE] s. Stop calibrating after this long
     (e.g. restart while in the water) and keep the stored bias. <= 0 = wait.
 static_accel_norm_tolerance_mps2 [TEST/TUNE] m/s^2
@@ -113,6 +249,17 @@ Density modes (reported in /depth density_source):
             temperature is missing, stale or outside the EOS-80 range
             (0..42 PSU, -2..40 degC).
   PROFILE   not implemented (needs a recorded density profile).
+
+Pressure port lever arm         [HW/TEST]
+    /depth is the depth of the pressure port, not of base_link. If the port
+    sits a distance r from the base_link origin, its depth changes with pitch
+    and roll (port 0.5 m forward, 30 deg pitch: 0.25 m). salinity_node does
+    not correct this (it has no attitude, and /depth stays the port's
+    depth); attitude_node moves the depth to base_link with its attitude,
+    see pressure_port_offset_m in section 3. Measure r from the CAD or with
+    a tape, to the sensing opening of the pressure sensor, in base_link
+    (FRD). Note: /init/dive zeroes the port's depth at the attitude the
+    vehicle has at that moment.
 
 use_measured_density             true: use MEASURED when possible. false:
     always DEFAULT (e.g. if the salinity or temperature input is unreliable).
@@ -163,14 +310,16 @@ publish_rate_hz                  [TUNE] Hz. Max rate of /estimation/attitude
     control loop rate. <= 0 publishes on every IMU sample.
 init_window_s                    [TUNE] s. Static alignment at start-up: initial
     roll and pitch are averaged over this window (suppresses waves).
-imu_max_dt_s                     [TUNE] s. IMU gaps longer than this are not
-    integrated (logged).
+imu_max_dt_s                     [TEST/TUNE] s. IMU gaps longer than this are
+    not integrated (logged). From the step-0 interval histogram of
+    /imu/filtered: above the longest normal interval.
 kp                               [TEST/TUNE] rad/s. Accel correction gain.
     Higher = roll/pitch follow the accelerometer faster (more noise, more
     disturbance from pump/mass motion); lower = more gyro, more drift.
     Tune on a recording with known attitude steps (bench tilt or pool).
-ki                               [TUNE] rad/s^2. Integral gain: trims residual
-    gyro bias during the dive. 0 disables.
+ki                               [TEST/TUNE] rad/s^2. Integral gain: trims
+    residual gyro bias (roll/pitch axes only, see the Allan test) during the
+    dive. Time constant ~ kp / ki. 0 disables.
 accel_gate_low_mps2              [TEST/TUNE] m/s^2
 accel_gate_high_mps2             [TEST/TUNE] m/s^2
     The accel correction is fully on while | |a| - g | < low and off above
@@ -186,11 +335,21 @@ depth_reset_gate_m               [TUNE] m. A /depth sample this far from the
     prediction restarts the depth filter (e.g. surface re-referenced).
 depth_max_age_s                  [TUNE] s. Stop publishing when /depth is older.
 
-3.2 Magnetometer (Stage 1: no magnetometer, use_magnetometer: false)
+3.2 Calibration (config/sensor_calibration.yaml)
+
+pressure_port_offset_m           [HW/TEST] m, 3 values, base_link (FRD)
+    Position of the pressure port (sensing opening) relative to the
+    base_link origin. Each /depth sample is moved to base_link with the
+    current attitude: depth_base = depth_port - (R * r)_z. [0, 0, 0] = no
+    correction. Before the static alignment the vehicle is taken as level.
+    See the lever-arm note in section 2; /navigation_node (Stage 2) must
+    apply the same correction.
+
+3.3 Magnetometer (Stage 1: no magnetometer, use_magnetometer: false)
 
 use_magnetometer                 false until the RM3100 is integrated. While
     false, magnetometer_valid is false and yaw is gyro-only (it drifts; do
-    not rely on it).
+    not rely on it; expected drift: see the Allan test in 1.1).
 kp_mag                           [TUNE] 1/s. Yaw correction gain.
 mag_max_age_s                    [TUNE] s. Older magnetometer samples are invalid.
 mag_declination_deg              [SITE] deg, east positive. World Magnetic
@@ -207,16 +366,45 @@ mag_soft_iron                    [TEST] -, 3x3 row-major (sensor_calibration.yam
     fit an ellipsoid. Repeat with the tilt and roll masses at their ends:
     they distort the field and the calibration has to cover them.
 mag_mount_rpy_deg                [HW] deg (sensor_calibration.yaml).
-    Orientation of the magnetometer frame in base_link.
+    Orientation of the magnetometer frame in base_link. The yaw of this
+    mounting has the same problem as the IMU's (not observable from a static
+    test): check it with the vehicle on a known heading.
 
 
 4. Suggested test order
 -----------------------
-1. Bench, static, ~5 min: gyro/accel noise, static thresholds, gyro bias.
-2. Bench, six-position test per IMU: accel bias and scale.
-3. Mounting check, vehicle level: mount_rpy_deg (filtered accel ~ (0,0,-g)).
-4. Bench, pump running: lowpass_cutoff_hz (spectrum), disagreement
-   thresholds, accel_norm_tolerance_mps2, accel gates.
-5. Pool/lake, at the surface: surface_max_spread_pa, pressure noise.
-6. Pool/lake, known depth: default_density_kg_m3 (depth vs tape/known depth).
-7. Dive recordings: kp, depth_accel_noise_psd.
+Each step: record the raw topics (section 0) and write a report.
+
+0. Timing, bench, ~2 min with motion (raw IMUs + pressure):
+     tools/calib/imu_calib.py timing BAG --plot-dir DIR
+   - Histogram of sample intervals per IMU: rate, jitter, bursts (samples
+     arriving together over the link), gaps -> max_gap_s, max_input_age_s,
+     imu_max_dt_s.
+   - Left/right clock offset (cross-correlation of the angular-rate
+     magnitudes during motion) -> fix in the firmware if > a few ms,
+     else cover it in the disagreement thresholds.
+   - IMU vs pressure: /external/pressure has no header, so compare receive
+     times of one sharp vertical event (lift the vehicle, or the pressure
+     sensor in a bucket, quickly by ~0.5 m: accel spike vs pressure step).
+     Note the offset in the report; it matters if it is a sizeable part of
+     depth_max_age_s or of the control loop period.
+1. Allan recording, bench, static, constant temperature, >= 3 h (overnight):
+   accel/gyro noise density and random walk per IMU.
+2. Bench, static, ~5 min: gyro/accel noise std (compare with the Allan
+   prediction), static thresholds, gyro bias.
+3. Bench, six-position test per IMU: accel bias and scale. Optional, once:
+   multi-position test (12-20 orientations) to check axis misalignment.
+4. Mounting, static: vehicle level -> roll and pitch of mount_rpy_deg
+   (filtered accel ~ (0,0,-g)).
+5. Mounting, dynamic: (a) rotate by hand about all axes -> left vs right
+   (imu_calib.py relative); (b) roll cradle about x and turntable about z
+   -> IMU vs base_link including yaw (imu_calib.py mount).
+6. Cold test: repeat steps 2 and 3 cold (fridge / cold water, after 30 min
+   soak); compare biases with the warm values.
+7. Bench, pump running: lowpass_cutoff_hz (spectrum), disagreement
+   thresholds, accel_norm_tolerance_mps2, accel gates, noise std.
+8. Pressure port position: pressure_port_offset_m from CAD / tape.
+9. Pool/lake, at the surface: surface_max_spread_pa, pressure noise.
+10. Pool/lake, known depth: default_density_kg_m3 (depth vs tape/known
+    depth), at two pitch angles to check pressure_port_offset_m.
+11. Dive recordings: kp, ki, depth_accel_noise_psd.

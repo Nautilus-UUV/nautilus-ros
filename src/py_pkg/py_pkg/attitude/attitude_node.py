@@ -15,6 +15,8 @@ navigation estimator.
   (``magnetometer_valid``); in Stage 1 there is no magnetometer, so yaw drifts
   and consumers must not rely on it.
 * Depth and vertical velocity: two-state Kalman filter on /depth only.
+  /depth is the depth of the pressure port; with ``pressure_port_offset_m``
+  set it is moved to the base_link origin with the current attitude first.
 * Freshness: nothing is published until the static alignment (mode INIT) is
   done and a first /depth has arrived; if /depth goes stale the node stops
   publishing instead of repeating cached values. A stale IMU stops publishing
@@ -43,6 +45,7 @@ from py_pkg.attitude.estimators import (
     MagnetometerValidator,
     MagnetometerValidatorConfig,
     StaticAlignment,
+    port_depth_offset,
     tilt_compensated_heading,
 )
 from py_pkg.math_utils import gravity_to_roll_pitch
@@ -72,6 +75,7 @@ PARAMS = (
     Param("depth_initial_velocity_variance", 0.25, "(m/s)^2", "vertical-velocity variance when the depth filter (re)starts"),
     Param("depth_reset_gate_m", 1.0, "m", "a /depth sample this far from the prediction restarts the depth filter (e.g. surface re-referenced)"),
     Param("depth_max_age_s", 1.0, "s", "stop publishing if the last /depth is older than this"),
+    Param("pressure_port_offset_m", [0.0, 0.0, 0.0], "m", "pressure port position in base_link (FRD); /depth is moved to the base_link origin with the current attitude"),
     Param("use_magnetometer", False, "", "use /magnetometer for yaw (false in Stage 1: no magnetometer fitted)"),
     Param("kp_mag", 0.2, "1/s", "yaw correction gain from the magnetometer heading"),
     Param("mag_max_age_s", 0.5, "s", "a magnetometer sample older than this is invalid"),
@@ -130,6 +134,7 @@ class AttitudeNode(Node):
                 min_horizontal_T=p["mag_min_horizontal_uT"] * 1e-6,
             )
         )
+        self._port_offset = np.array(p["pressure_port_offset_m"], dtype=float)
         self._declination = math.radians(p["mag_declination_deg"])
         self._publish_period = 1.0 / p["publish_rate_hz"] if p["publish_rate_hz"] > 0 else 0.0
 
@@ -161,7 +166,8 @@ class AttitudeNode(Node):
 
     def _on_depth(self, msg) -> None:
         now = now_s(self)
-        self.depth_filter.update(now, float(msg.depth_m), float(msg.variance))
+        depth = float(msg.depth_m) - port_depth_offset(self.filter.q, self._port_offset)
+        self.depth_filter.update(now, depth, float(msg.variance))
         self._depth_arrival = now
 
     def _heading(self, now: float, roll: float, pitch: float) -> float | None:

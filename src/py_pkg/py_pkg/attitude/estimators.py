@@ -14,6 +14,9 @@ is NED. The quaternion rotates body -> world (see ``py_pkg.rotation``).
   ``/depth`` only. The accelerometer is deliberately not used: a small tilt
   error would create a fake vertical acceleration larger than the glider's
   real ones.
+* :func:`port_depth_offset` -- lever-arm term between the pressure port and
+  ``base_link``: ``/depth`` is the depth of the port, which moves up and down
+  with pitch and roll when the port is not at the ``base_link`` origin.
 * :class:`StaticAlignment` -- initial roll/pitch (and yaw if the magnetometer
   is valid) averaged over a window at the surface.
 """
@@ -291,3 +294,15 @@ class DepthKalmanFilter:
         """(depth, vertical velocity) at time ``t`` without changing the state."""
         dt = max(t - self.t, 0.0)
         return float(self.x[0] + self.x[1] * dt), float(self.x[1])
+
+
+def port_depth_offset(q: np.ndarray | None, port_offset_body: np.ndarray) -> float:
+    """Depth of the pressure port below ``base_link`` [m] at attitude ``q``.
+
+    ``port_offset_body`` is the port position in ``base_link`` (FRD). Depth is
+    positive down (NED z), so ``depth_base = depth_port - port_depth_offset``.
+    Before the attitude is initialised (``q`` None) the vehicle is taken as
+    level.
+    """
+    R = np.eye(3) if q is None else quat_to_matrix(q)
+    return float((R @ np.asarray(port_offset_body, dtype=float))[2])

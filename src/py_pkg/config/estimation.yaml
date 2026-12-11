@@ -17,12 +17,16 @@ imu_prefilter_node:
     # first-order low-pass cutoff on accel and gyro; keep well above the ACU control bandwidth. <= 0 disables [Hz]
     lowpass_cutoff_hz: 5.0
     # a gap between two samples of one IMU longer than this restarts its low-pass [s]
+    # from the step-0 interval histogram: a few times the longest normal interval
     max_gap_s: 0.5
     # an IMU whose last sample is older than this is treated as missing [s]
+    # from the step-0 interval histogram: above the longest normal gap, a few IMU periods
     max_input_age_s: 0.2
     # left/right accel difference (base_link, filtered) above which the IMUs disagree [m/s^2]
+    # includes the effect of any left/right clock offset during motion (step 0)
     disagreement_accel_mps2: 0.5
     # left/right gyro difference (base_link, filtered) above which the IMUs disagree [rad/s]
+    # includes the effect of any left/right clock offset during motion (step 0)
     disagreement_gyro_radps: 0.05
     # accel measurement range configured on the BMI088 (3, 6, 12 or 24) [g]
     accel_range_g: 24.0
@@ -37,6 +41,7 @@ imu_prefilter_node:
     # start in CALIBRATING and capture the gyro bias once the vehicle is static
     calibrate_on_start: true
     # length of the static window the gyro bias is averaged over [s]
+    # bias estimate std ~ gyro_noise_density / sqrt(window); no gain beyond the Allan minimum
     gyro_bias_window_s: 10.0
     # give up calibrating after this long and keep the stored bias. <= 0 waits forever [s]
     gyro_bias_timeout_s: 120.0
@@ -93,10 +98,12 @@ attitude_node:
     # static alignment window at start-up (averages out surface waves) [s]
     init_window_s: 2.0
     # IMU gaps longer than this are not integrated (logged instead) [s]
+    # from the step-0 interval histogram of /imu/filtered
     imu_max_dt_s: 0.1
     # complementary filter: accel correction gain (higher = trust accel more, gyro less) [rad/s]
     kp: 0.5
     # complementary filter: accel integral gain (slow residual gyro-bias trim). 0 disables [rad/s^2]
+    # bias-trim time constant ~ kp / ki; compare with the gyro random walk (Allan test)
     ki: 0.005
     # full accel correction while | |a| - g | is below this [m/s^2]
     accel_gate_low_mps2: 0.2

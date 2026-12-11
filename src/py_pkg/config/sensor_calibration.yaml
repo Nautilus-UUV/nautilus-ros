@@ -5,6 +5,11 @@
 # calibration run only replaces this file. Override with
 #   sensor_calibration:=/path/to/file.yaml
 #
+# Every calibration run writes a report to config/calibration_reports/
+# (date, temperature, BMI088 ranges, plots, residuals, the resulting values).
+# Note the report here when values change:
+#   last calibration: none yet (all values are placeholders)
+#
 # Frames: base_link is FRD (x forward, y right, z down). mount_rpy_deg is the
 # orientation of the sensor's own frame in base_link (ZYX roll, pitch, yaw).
 # The gyro bias below is only a fallback: imu_prefilter_node captures it at the
@@ -19,12 +24,21 @@ imu_prefilter_node:
       accel_scale: [1.0, 1.0, 1.0]
       # left IMU gyro bias used until one is captured or loaded from gyro_bias_file [rad/s]
       gyro_bias: [0.0, 0.0, 0.0]
-      # left IMU mounting: roll, pitch, yaw (ZYX) of the IMU frame in base_link [deg]
+      # left IMU mounting: roll, pitch, yaw (ZYX) of the IMU frame in base_link; yaw needs the dynamic test [deg]
       mount_rpy_deg: [0.0, 0.0, 0.0]
       # left IMU accel noise std after the low-pass (fills the output covariance) [m/s^2]
       accel_noise_std_mps2: 0.01
       # left IMU gyro noise std after the low-pass (fills the output covariance) [rad/s]
       gyro_noise_std_radps: 0.003
+      # Allan-variance results (record only; the node logs the std they predict). 0 = not measured.
+      # left IMU accel white-noise density (Allan deviation at tau = 1 s) [m/s^2/sqrt(Hz)]
+      accel_noise_density: 0.0
+      # left IMU gyro white-noise density (angle random walk) [rad/s/sqrt(Hz)]
+      gyro_noise_density: 0.0
+      # left IMU accel bias random walk (Allan deviation slope +1/2, at tau = 3 s) [m/s^3/sqrt(Hz)]
+      accel_random_walk: 0.0
+      # left IMU gyro bias random walk (Allan deviation slope +1/2, at tau = 3 s) [rad/s^2/sqrt(Hz)]
+      gyro_random_walk: 0.0
     right:
       # right IMU accel bias, IMU frame, from bench calibration [m/s^2]
       accel_bias: [0.0, 0.0, 0.0]
@@ -32,12 +46,21 @@ imu_prefilter_node:
       accel_scale: [1.0, 1.0, 1.0]
       # right IMU gyro bias used until one is captured or loaded from gyro_bias_file [rad/s]
       gyro_bias: [0.0, 0.0, 0.0]
-      # right IMU mounting: roll, pitch, yaw (ZYX) of the IMU frame in base_link [deg]
+      # right IMU mounting: roll, pitch, yaw (ZYX) of the IMU frame in base_link; yaw needs the dynamic test [deg]
       mount_rpy_deg: [0.0, 0.0, 0.0]
       # right IMU accel noise std after the low-pass (fills the output covariance) [m/s^2]
       accel_noise_std_mps2: 0.01
       # right IMU gyro noise std after the low-pass (fills the output covariance) [rad/s]
       gyro_noise_std_radps: 0.003
+      # Allan-variance results (record only; the node logs the std they predict). 0 = not measured.
+      # right IMU accel white-noise density (Allan deviation at tau = 1 s) [m/s^2/sqrt(Hz)]
+      accel_noise_density: 0.0
+      # right IMU gyro white-noise density (angle random walk) [rad/s/sqrt(Hz)]
+      gyro_noise_density: 0.0
+      # right IMU accel bias random walk (Allan deviation slope +1/2, at tau = 3 s) [m/s^3/sqrt(Hz)]
+      accel_random_walk: 0.0
+      # right IMU gyro bias random walk (Allan deviation slope +1/2, at tau = 3 s) [rad/s^2/sqrt(Hz)]
+      gyro_random_walk: 0.0
 
 attitude_node:
   ros__parameters:
@@ -47,3 +70,5 @@ attitude_node:
     mag_soft_iron: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
     # magnetometer mounting: roll, pitch, yaw (ZYX) of its frame in base_link [deg]
     mag_mount_rpy_deg: [0.0, 0.0, 0.0]
+    # pressure port position in base_link (FRD); /depth is moved to the base_link origin with the current attitude [m]
+    pressure_port_offset_m: [0.0, 0.0, 0.0]
