@@ -8,6 +8,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/MissionCommand.msg"
@@ -15,7 +16,10 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/BcuPumpUntilPressureCommand.msg"
   "msg/DiveInit.msg"
   "msg/AnomalyLabel.msg"
-  DEPENDENCIES std_msgs
+  "msg/Depth.msg"
+  "msg/AttitudeState.msg"
+  "msg/Float32Stamped.msg"
+  DEPENDENCIES std_msgs geometry_msgs
 )
 
 ament_package()
